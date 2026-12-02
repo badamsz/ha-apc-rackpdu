@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -41,6 +41,7 @@ from .const import (
     DOMAIN,
     MIN_SCAN_INTERVAL,
 )
+from .validated import async_store_validated
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,8 +73,12 @@ def _connection_schema(defaults: Mapping[str, Any], include_name: bool) -> vol.S
     return vol.Schema(fields)
 
 
-async def _validate(data: Mapping[str, Any]) -> tuple[dict[str, str], str | None]:
-    """Try to log in. Returns (errors, model)."""
+async def _validate(hass: HomeAssistant, data: Mapping[str, Any]) -> tuple[dict[str, str], str | None]:
+    """Log in and do a full poll. Returns (errors, model).
+
+    On success the client and its poll are kept for entry setup to reuse, so
+    adding a PDU costs one login instead of two.
+    """
     client = ApcRackPdu(
         host=data[CONF_HOST],
         username=data[CONF_USERNAME],
@@ -83,7 +88,7 @@ async def _validate(data: Mapping[str, Any]) -> tuple[dict[str, str], str | None
         timeout=DEFAULT_TIMEOUT,
     )
     try:
-        info = await client.get_info()
+        status = await client.poll(include_thresholds=True)
     except PduAuthError:
         return {"base": "invalid_auth"}, None
     except PduBusyError:
@@ -94,7 +99,8 @@ async def _validate(data: Mapping[str, Any]) -> tuple[dict[str, str], str | None
     except Exception:
         _LOGGER.exception("Unexpected error talking to PDU")
         return {"base": "unknown"}, None
-    return {}, info.model
+    async_store_validated(hass, client, status)
+    return {}, client.info.model if client.info else None
 
 
 class ApcRackPduConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -107,9 +113,11 @@ class ApcRackPduConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             host = user_input[CONF_HOST].strip()
             user_input[CONF_HOST] = host
-            await self.async_set_unique_id(host.lower())
+            # A dialog closed mid-validation leaves its flow behind; don't let it
+            # block adding the same PDU again.
+            await self.async_set_unique_id(host.lower(), raise_on_progress=False)
             self._abort_if_unique_id_configured()
-            errors, model = await _validate(user_input)
+            errors, model = await _validate(self.hass, user_input)
             if not errors:
                 title = user_input.pop(CONF_NAME, "").strip() or f"{model or 'APC PDU'} {host}"
                 return self.async_create_entry(title=title, data=user_input)
@@ -129,7 +137,7 @@ class ApcRackPduConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             data = {**entry.data, **user_input}
-            errors, _ = await _validate(data)
+            errors, _ = await _validate(self.hass, data)
             if not errors:
                 return self.async_update_reload_and_abort(entry, data=data)
         return self.async_show_form(
@@ -149,7 +157,7 @@ class ApcRackPduConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             user_input[CONF_HOST] = user_input[CONF_HOST].strip()
-            errors, _ = await _validate(user_input)
+            errors, _ = await _validate(self.hass, user_input)
             if not errors:
                 await self.async_set_unique_id(user_input[CONF_HOST].lower())
                 self._abort_if_unique_id_mismatch(reason="wrong_device")
@@ -192,7 +200,7 @@ class ApcRackPduOptionsFlow(OptionsFlow):
                         CONF_TIMEOUT, default=opts.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
                     ): NumberSelector(
                         NumberSelectorConfig(
-                            min=5, max=60, step=1, unit_of_measurement="s", mode=NumberSelectorMode.BOX
+                            min=5, max=120, step=1, unit_of_measurement="s", mode=NumberSelectorMode.BOX
                         )
                     ),
                 }

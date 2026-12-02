@@ -56,11 +56,11 @@ async def test_full_setup(hass: HomeAssistant, fake) -> None:
     # Entity IDs match the old YAML SNMP config, so dashboards keep working.
     st = hass.states.get("switch.apc_pdu_1_outlet_1")
     assert st is not None and st.state == STATE_ON
-    assert hass.states.get("sensor.apc_pdu_1_load").state == "3.4"
+    assert hass.states.get("sensor.apc_pdu_1_load").state == "1.1"
+    assert hass.states.get("sensor.apc_pdu_1_power").state == "132.0"
     assert hass.states.get("sensor.apc_pdu_1_load_state").state == "normal"
     assert hass.states.get("binary_sensor.apc_pdu_1_load_alarm").state == STATE_OFF
     assert hass.states.get("button.apc_pdu_1_outlet_8_power_cycle") is not None
-    assert hass.states.get("sensor.apc_pdu_1_power") is None  # AP7901 has no 'power'
 
     await hass.services.async_call(
         "switch", "turn_off", {"entity_id": "switch.apc_pdu_1_outlet_3"}, blocking=True
@@ -115,6 +115,39 @@ async def test_entity_ids_ignore_custom_names(hass: HomeAssistant, fake) -> None
     st = hass.states.get("switch.apc_pdu_1_outlet_1")
     assert st is not None and st.attributes["friendly_name"] == "apc-pdu-1 Harvester 01"
     assert hass.states.get("button.apc_pdu_1_outlet_1_power_cycle") is not None
+
+
+async def test_adding_logs_in_once(hass: HomeAssistant, fake) -> None:
+    """Setup reuses the config flow's login instead of logging in again."""
+    state, port = fake
+    result = await _setup(hass, port)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert state.logins == 1
+    assert hass.states.get("switch.apc_pdu_1_outlet_1").state == STATE_ON
+    assert hass.states.get("sensor.apc_pdu_1_load_state").state == "normal"
+
+    # A later reload does log in again.
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert state.logins == 2
+
+
+async def test_no_power_sensor_when_unsupported(hass: HomeAssistant, fake) -> None:
+    state, port = fake
+    state.power_supported = False
+    await _setup(hass, port)
+    assert hass.states.get("sensor.apc_pdu_1_power") is None
+    assert hass.states.get("sensor.apc_pdu_1_load") is not None
+
+
+async def test_abandoned_flow_does_not_block(hass: HomeAssistant, fake) -> None:
+    """A flow left open (e.g. dialog closed) must not block adding the PDU."""
+    _, port = fake
+    stale = await _setup(hass, port, password="nope")
+    assert stale["type"] is FlowResultType.FORM  # still in progress, unique_id set
+    result = await _setup(hass, port)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 async def test_duplicate(hass: HomeAssistant, fake) -> None:

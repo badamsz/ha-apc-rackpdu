@@ -7,7 +7,7 @@ from datetime import timedelta
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -53,6 +53,14 @@ class ApcPduCoordinator(DataUpdateCoordinator[PduStatus]):
         self._failures = 0
         self._thresholds: PduThresholds | None = None
         self._cancel_delayed_refresh: Callable[[], None] | None = None
+
+    @callback
+    def async_seed(self, status: PduStatus) -> None:
+        """Start from a poll that was just done elsewhere (the config flow)."""
+        self._polls = 1
+        if status.thresholds is not None:
+            self._thresholds = status.thresholds
+        self.async_set_updated_data(status)
 
     async def _async_update_data(self) -> PduStatus:
         want_thresholds = self._polls % THRESHOLD_EVERY_N_POLLS == 0

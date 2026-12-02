@@ -20,10 +20,12 @@ class FakePduState:
         self.names = {n: f"Outlet {n}" for n in range(1, outlets + 1)}
         self.on = {n: True for n in self.names}
         self.pending: set[int] = set()
-        self.current = 3.4
-        self.power_supported = False  # AP7901 non-B: 'power' -> E101
+        self.current = 1.1
+        # A real AP7901 on rpdu v3.9.3 answers 'power'; some models reply E101.
+        self.power_supported = True
         self.busy = False
         self.commands: list[str] = []
+        self.logins = 0
 
     def outlets(self, spec: str) -> list[int]:
         if spec.lower() == "all":
@@ -67,20 +69,21 @@ class FakePduState:
             if cmd in ("exit", "logout", "quit", "bye", "logoff"):
                 return "OK\r\nBye.", True
             if cmd == "ver":
+                # Verbatim from a real AP7901 (AOS v3.9.4, rpdu v3.9.3).
                 out = [
                     "OK",
-                    "APC OS v3.9.4",
+                    "AOS v3.9.4",
                     "Switched Rack PDU v3.9.3",
                     "Model: AP7901",
                     f"Outlets: {len(self.names)}",
-                    "Max Current: 20A",
-                    "Input Type: Banked",
+                    "Max Current: 20 A",
+                    "Input Type: Single",
                 ]
             elif cmd == "status":
-                out = ["OK"] + [
-                    f"{n}:{'ON' if self.on[n] else 'OFF'}{'*' if n in self.pending else ''}:{self.names[n]}"
-                    for n in self.outlets(arg)
-                ]
+                out = ["OK"]
+                for n in self.outlets(arg):
+                    word = ("ON" if self.on[n] else "OFF") + ("*" if n in self.pending else "")
+                    out.append(f"{n}: {word:<4} : {self.names[n]}")
             elif cmd in ("on", "off", "reboot"):
                 nums = self.outlets(arg)
                 out = ["OK"]
@@ -96,17 +99,17 @@ class FakePduState:
                         self.pending.add(n)
                         out.append(f"{n}: {self.names[n]}: Outlet rebooting.")
             elif cmd == "current":
-                out = ["OK", f"{self.current}A"]
+                out = ["OK", f"Phase 1: {self.current}A"]
             elif cmd == "power":
                 if not self.power_supported:
                     return "E101: Invalid Argument", False
-                out = ["OK", "410VA", "388W"]
+                out = ["OK", "132 VA", "132 Watts"]
             elif cmd == "nearoverloadwarning":
-                out = ["OK", "1: Near overload warning threshold is 12A."]
+                out = ["OK", "Near overload warning threshold for phase 1 is 12A."]
             elif cmd == "overloadalarm":
-                out = ["OK", "1: Overload alarm threshold is 16A."]
+                out = ["OK", "Overload alarm threshold for phase 1 is 16A."]
             elif cmd == "lowloadwarning":
-                out = ["OK", "1: Low load warning threshold is 0A."]
+                out = ["OK", "Low load warning threshold for phase 1 is 0A."]
             elif cmd == "name":
                 m = re.match(r'(\d+)\s+"((?:[^"\\]|\\.)*)"$', arg) or re.match(r"(\d+)\s+(\S+)$", arg)
                 if not m:
@@ -126,7 +129,8 @@ class FakePduState:
                 return "E100: Command does not exist", False
         except ValueError, KeyError:
             return "E101: Invalid Argument", False
-        return "\r\n".join(out), False
+        # The real card indents every reply line by one space.
+        return "\r\n".join(f" {line}" for line in out), False
 
 
 # ---------------------------------------------------------------- SSH
@@ -173,6 +177,7 @@ async def start_ssh(state: FakePduState, port: int = 0) -> tuple[asyncssh.SSHAcc
     key = asyncssh.generate_private_key("ssh-rsa", key_size=1024)
 
     async def handle(process: asyncssh.SSHServerProcess) -> None:
+        state.logins += 1
         if state.busy:
             process.exit(1)
             return
@@ -230,6 +235,7 @@ async def start_telnet(state: FakePduState, port: int = 0) -> tuple[asyncio.Serv
         else:
             writer.close()
             return
+        state.logins += 1
         if state.busy:
             write("\r\nSomeone is currently logged in. Logged off, try again later.\r\n")
             writer.close()
