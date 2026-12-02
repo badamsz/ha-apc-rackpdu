@@ -59,6 +59,45 @@ def test_parse_current_power_ver() -> None:
     )
 
 
+# Replies captured from a real AP7901 (AOS v3.9.4, rpdu v3.9.3) over SSH.
+REAL_VER = (
+    "ver\r\n OK\r\n AOS v3.9.4\r\n Switched Rack PDU v3.9.3\r\n Model: AP7901\r\n"
+    " Outlets: 8\r\n Max Current: 20 A\r\n Input Type: Single\r\n"
+)
+REAL_STATUS = (
+    "status 1-8\r\n OK\r\n 1: ON   : Harvester 01\r\n 2: ON   : Harvester 02\r\n"
+    " 3: ON   : Harvester 03\r\n 4: OFF  : Outlet 4\r\n 5: ON   : Microtik 10g\r\n"
+    " 6: ON   : Outlet 6\r\n 7: ON   : Outlet 7\r\n 8: OFF  : eGPU\r\n"
+)
+REAL_CURRENT = "current\r\n OK\r\n Phase 1: 1.1A\r\n"
+REAL_POWER = "power\r\n OK\r\n 132 VA\r\n 132 Watts\r\n"
+REAL_NEAR = "nearoverloadwarning\r\n OK\r\n Near overload warning threshold for phase 1 is 12A.\r\n"
+REAL_LOW = "lowloadwarning\r\n OK\r\n Low load warning threshold for phase 1 is 0A.\r\n"
+
+
+def test_real_ap7901_replies() -> None:
+    info = client.parse_ver(client.split_response(REAL_VER, "ver"))
+    assert (info.aos_version, info.app_version, info.model, info.outlet_count, info.max_current) == (
+        "v3.9.4",
+        "v3.9.3",
+        "AP7901",
+        8,
+        20.0,
+    )
+    outlets = client.parse_status(client.split_response(REAL_STATUS, "status 1-8"))
+    assert [o.name for o in outlets.values()][:3] == ["Harvester 01", "Harvester 02", "Harvester 03"]
+    assert not outlets[4].is_on and not outlets[8].is_on and outlets[5].name == "Microtik 10g"
+    assert client.parse_current(client.split_response(REAL_CURRENT, "current")) == [1.1]
+    assert client.parse_power(client.split_response(REAL_POWER, "power")) == (132.0, 132.0)
+    assert client.parse_first_number(client.split_response(REAL_NEAR, "nearoverloadwarning")) == 12.0
+    assert client.parse_first_number(client.split_response(REAL_LOW, "lowloadwarning")) == 0.0
+
+
+def test_parse_power_variants() -> None:
+    assert client.parse_power(["410VA", "388W"]) == (410.0, 388.0)
+    assert client.parse_power(["410 VA", "388 Watt"]) == (410.0, 388.0)
+
+
 def test_parse_threshold() -> None:
     assert client.parse_first_number(["1: Near overload warning threshold is 12A."]) == 12.0
 
@@ -78,8 +117,10 @@ async def pdu(request, socket_enabled):
     server.close()
 
 
-async def test_poll(pdu) -> None:
+async def test_poll_without_power(pdu) -> None:
     state, api, _ = pdu
+    state.power_supported = False
+    state.current = 3.4
     status = await api.poll(include_thresholds=True)
     assert api.info.model == "AP7901"
     assert len(status.outlets) == 8 and all(o.is_on for o in status.outlets.values())
@@ -97,7 +138,7 @@ async def test_power_when_supported(pdu) -> None:
     state, api, _ = pdu
     state.power_supported = True
     status = await api.poll()
-    assert (status.apparent_power, status.real_power) == (410.0, 388.0)
+    assert (status.apparent_power, status.real_power) == (132.0, 132.0)
 
 
 async def test_switch_and_reboot(pdu) -> None:

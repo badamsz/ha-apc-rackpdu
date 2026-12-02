@@ -11,7 +11,8 @@ CONF_TIMEOUT = "timeout"
 DEFAULT_USERNAME = "device"
 DEFAULT_SCAN_INTERVAL = 60  # seconds; each poll is a full SSH login on a 2009-era card
 MIN_SCAN_INTERVAL = 15
-DEFAULT_TIMEOUT = 20
+# A 2009-era AP7901 takes ~17 s for the SSH key exchange alone.
+DEFAULT_TIMEOUT = 45
 
 # Re-read load thresholds every N polls (they rarely change).
 THRESHOLD_EVERY_N_POLLS = 30
@@ -22,3 +23,7 @@ SERVICE_RENAME_OUTLET = "rename_outlet"
 ATTR_OUTLET_NAME = "outlet_name"
 # Consecutive failed polls to ride out (keeping last state) before going unavailable.
 MAX_TOLERATED_FAILURES = 2
+
+# A successful config-flow login is handed to setup if it is this recent, so
+# adding a PDU logs in once instead of twice (the card is slow and single-session).
+VALIDATED_CLIENT_MAX_AGE = 120

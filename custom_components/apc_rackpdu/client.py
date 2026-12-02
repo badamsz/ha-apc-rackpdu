@@ -32,7 +32,8 @@ ERROR_RE = re.compile(r"^\s*(E\d{3})\s*:\s*(.*)$")
 STATUS_RE = re.compile(r"^\s*(\d+)\s*:\s*(ON|OFF)\s*(\*?)\s*:\s*(.*?)\s*$", re.IGNORECASE)
 AMPS_RE = re.compile(r"(?:^|\s|:)(\d+(?:\.\d+)?)\s*A\b")
 VA_RE = re.compile(r"(\d+(?:\.\d+)?)\s*VA\b", re.IGNORECASE)
-WATTS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*W\b", re.IGNORECASE)
+# AP7901 v3.9.3 prints "132 Watts"; other firmware prints "132W".
+WATTS_RE = re.compile(r"(\d+(?:\.\d+)?)\s*W(?:atts?)?\b", re.IGNORECASE)
 NUMBER_RE = re.compile(r"(\d+(?:\.\d+)?)")
 SECONDS_RE = re.compile(r"^\s*(\d+)\s*:.*?\bis\s+(\d+|never)\b", re.IGNORECASE)
 
@@ -319,6 +320,11 @@ class SshTransport(_BufferedReader):
     async def open(self) -> None:
         import asyncssh
 
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            # Level 2 logs both sides' algorithm lists, which shows what the PDU
+            # offers and why a key exchange is slow. Only emitted when the
+            # asyncssh logger itself is at DEBUG.
+            asyncssh.set_debug_level(2)
         try:
             self._conn = await asyncio.wait_for(
                 asyncssh.connect(
@@ -520,6 +526,18 @@ class ApcRackPdu:
         self._lock = asyncio.Lock()
         self._power_supported = True
         self._thresholds_supported = True
+
+    def same_connection(
+        self, host: str, port: int | None, protocol: str, username: str, password: str
+    ) -> bool:
+        """True if this client was built for exactly these connection settings."""
+        return (
+            self.host == host
+            and self.port == (port or DEFAULT_PORTS[protocol])
+            and self.protocol == protocol
+            and self.username == username
+            and self.password == password
+        )
 
     def _transport(self) -> _Transport:
         cls = SshTransport if self.protocol == PROTOCOL_SSH else TelnetTransport
