@@ -114,6 +114,7 @@ async def pdu(request, socket_enabled):
         server, port = await start_telnet(state)
     api = client.ApcRackPdu("127.0.0.1", "device", "apc", protocol=request.param, port=port, timeout=5)
     yield state, api, request.param
+    await api.close()
     server.close()
 
 
@@ -181,6 +182,57 @@ async def test_busy(pdu) -> None:
     state.busy = True
     with pytest.raises(client.PduConnectionError):
         await api.get_info()
+
+
+async def test_keep_session_reuses_login(pdu) -> None:
+    state, api, _ = pdu
+    api.keep_session = True
+    await api.poll()
+    await api.poll()
+    await api.outlet_command("off", [3])
+    assert state.logins == 1
+    assert api.holding_session
+    assert "exit" not in state.commands
+    assert state.on[3] is False
+
+
+async def test_keep_session_survives_command_error(pdu) -> None:
+    state, api, _ = pdu
+    api.keep_session = True
+    state.power_supported = False  # 'power' answers E101 every poll
+    await api.poll()
+    with pytest.raises(client.PduCommandError):
+        async with api.session() as sess:
+            await sess.run("bogus")
+    await api.poll()
+    assert state.logins == 1
+
+
+async def test_keep_session_reconnects_after_card_drops_it(pdu) -> None:
+    state, api, _ = pdu
+    api.keep_session = True
+    await api.poll()
+    state.kick()  # card's idle timeout logs us off
+    status = await api.poll()
+    assert len(status.outlets) == 8
+    assert state.logins == 2
+
+
+async def test_release_and_close(pdu) -> None:
+    state, api, _ = pdu
+    api.keep_session = True
+    await api.poll()
+    await api.release(600)
+    assert not api.holding_session and api.released
+    assert state.commands[-1] == "exit"
+    # Commands still work while released, but log out afterwards.
+    await api.outlet_command("on", [2])
+    assert state.logins == 2 and not api.holding_session
+    api._released_until = 0  # release period over
+    await api.poll()
+    assert api.holding_session
+    await api.close()
+    assert not api.holding_session and state.commands[-1] == "exit"
 
 
 async def test_unreachable(socket_enabled) -> None:

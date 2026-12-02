@@ -150,6 +150,50 @@ async def test_abandoned_flow_does_not_block(hass: HomeAssistant, fake) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
+async def test_keep_session_option(hass: HomeAssistant, fake) -> None:
+    state, port = fake
+    await _setup(hass, port)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert hass.states.get("button.apc_pdu_1_release_console_session") is None
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"scan_interval": 60, "keep_session": True, "timeout": 45}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()  # options change reloads the entry
+    logins = state.logins
+    coordinator = entry.runtime_data
+    assert coordinator.client.holding_session
+    assert hass.states.get("sensor.apc_pdu_1_console_session").state == "held"
+
+    # Switching reuses the held session: no new login.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.apc_pdu_1_outlet_4"}, blocking=True
+    )
+    await coordinator.async_refresh()
+    assert state.logins == logins and state.on[4] is False
+
+    # Release hands the console back and pauses polling.
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.apc_pdu_1_release_console_session"}, blocking=True
+    )
+    assert not coordinator.client.holding_session
+    assert hass.states.get("sensor.apc_pdu_1_console_session").state == "released"
+    commands = len(state.commands)
+    await coordinator.async_refresh()
+    assert len(state.commands) == commands  # no poll while released
+    assert hass.states.get("switch.apc_pdu_1_outlet_1").state == STATE_ON
+
+    # Unloading logs out of a held session.
+    coordinator.client._released_until = 0
+    await coordinator.async_refresh()
+    assert coordinator.client.holding_session
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert not coordinator.client.holding_session
+    assert state.commands[-1] == "exit"
+
+
 async def test_duplicate(hass: HomeAssistant, fake) -> None:
     _, port = fake
     await _setup(hass, port)

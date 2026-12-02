@@ -12,7 +12,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 
 from .client import ApcRackPdu
-from .const import CONF_PROTOCOL, CONF_TIMEOUT, DEFAULT_TIMEOUT
+from .const import CONF_KEEP_SESSION, CONF_PROTOCOL, CONF_TIMEOUT, DEFAULT_TIMEOUT
 from .coordinator import ApcConfigEntry, ApcPduCoordinator
 from .validated import async_pop_validated
 
@@ -22,11 +22,13 @@ PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR, Platform.
 async def async_setup_entry(hass: HomeAssistant, entry: ApcConfigEntry) -> bool:
     """Set up a PDU from a config entry."""
     timeout = entry.options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
+    keep_session = entry.options.get(CONF_KEEP_SESSION, False)
     if validated := async_pop_validated(hass, entry.data):
         # The config flow just logged in and polled; reuse that instead of
         # logging in again straight away.
         client = validated.client
         client.timeout = timeout
+        client.keep_session = keep_session
     else:
         client = ApcRackPdu(
             host=entry.data[CONF_HOST],
@@ -35,6 +37,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ApcConfigEntry) -> bool:
             protocol=entry.data[CONF_PROTOCOL],
             port=entry.data.get(CONF_PORT),
             timeout=timeout,
+            keep_session=keep_session,
         )
     coordinator = ApcPduCoordinator(hass, entry, client)
     if validated:
@@ -53,5 +56,7 @@ async def _async_reload(hass: HomeAssistant, entry: ApcConfigEntry) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ApcConfigEntry) -> bool:
-    """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    """Unload a config entry and log out of a held session."""
+    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        await entry.runtime_data.client.close()
+    return unloaded

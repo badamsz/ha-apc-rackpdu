@@ -10,6 +10,7 @@ from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFl
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -32,6 +33,7 @@ from .client import (
     PduError,
 )
 from .const import (
+    CONF_KEEP_SESSION,
     CONF_PROTOCOL,
     CONF_SCAN_INTERVAL,
     CONF_TIMEOUT,
@@ -196,6 +198,9 @@ class ApcRackPduOptionsFlow(OptionsFlow):
                             mode=NumberSelectorMode.BOX,
                         )
                     ),
+                    vol.Required(
+                        CONF_KEEP_SESSION, default=opts.get(CONF_KEEP_SESSION, False)
+                    ): BooleanSelector(),
                     vol.Required(
                         CONF_TIMEOUT, default=opts.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
                     ): NumberSelector(

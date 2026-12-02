@@ -7,6 +7,7 @@ DOMAIN = "apc_rackpdu"
 CONF_PROTOCOL = "protocol"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_TIMEOUT = "timeout"
+CONF_KEEP_SESSION = "keep_session"
 
 DEFAULT_USERNAME = "device"
 DEFAULT_SCAN_INTERVAL = 60  # seconds; each poll is a full SSH login on a 2009-era card
@@ -27,3 +28,6 @@ MAX_TOLERATED_FAILURES = 2
 # A successful config-flow login is handed to setup if it is this recent, so
 # adding a PDU logs in once instead of twice (the card is slow and single-session).
 VALIDATED_CLIENT_MAX_AGE = 120
+
+# "Release console session" hands the PDU's console back for this long.
+RELEASE_CONSOLE_SECONDS = 600

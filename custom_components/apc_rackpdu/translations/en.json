@@ -21,7 +21,10 @@
       "reauth_confirm": {
         "title": "Re-enter PDU credentials",
         "description": "The PDU at {host} rejected the login.",
-        "data": {"username": "Username", "password": "Password"}
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
       },
       "reconfigure": {
         "title": "Reconfigure PDU connection",
@@ -53,22 +56,29 @@
         "title": "Polling",
         "data": {
           "scan_interval": "Poll interval",
-          "timeout": "Command timeout"
+          "timeout": "Command timeout",
+          "keep_session": "Keep the session open"
         },
         "data_description": {
-          "scan_interval": "Each poll is a full login. While HA is logged in (a few seconds), nobody else can use the PDU console."
+          "scan_interval": "Each poll is a full login. While HA is logged in (a few seconds), nobody else can use the PDU console.",
+          "keep_session": "Log in once and reuse the session for every poll and command, so switching an outlet takes under a second instead of a full login (~18 s over SSH on older cards). While it's on, nobody else can use the PDU's console. Press Release console session to free it for 10 minutes."
         }
       }
     }
   },
   "selector": {
     "protocol": {
-      "options": {"ssh": "SSH", "telnet": "Telnet"}
+      "options": {
+        "ssh": "SSH",
+        "telnet": "Telnet"
+      }
     }
   },
   "entity": {
     "sensor": {
-      "load": {"name": "Load"},
+      "load": {
+        "name": "Load"
+      },
       "load_state": {
         "name": "Load state",
         "state": {
@@ -78,12 +88,33 @@
           "overload": "Overload"
         }
       },
-      "near_overload_threshold": {"name": "Near-overload threshold"},
-      "overload_threshold": {"name": "Overload threshold"},
-      "low_load_threshold": {"name": "Low-load threshold"}
+      "near_overload_threshold": {
+        "name": "Near-overload threshold"
+      },
+      "overload_threshold": {
+        "name": "Overload threshold"
+      },
+      "low_load_threshold": {
+        "name": "Low-load threshold"
+      },
+      "console_session": {
+        "name": "Console session",
+        "state": {
+          "held": "Held by Home Assistant",
+          "released": "Released",
+          "not_held": "Not held"
+        }
+      }
     },
     "binary_sensor": {
-      "load_alarm": {"name": "Load alarm"}
+      "load_alarm": {
+        "name": "Load alarm"
+      }
+    },
+    "button": {
+      "release_console": {
+        "name": "Release console session"
+      }
     }
   },
   "services": {
@@ -91,7 +122,10 @@
       "name": "Rename outlet",
       "description": "Sets the outlet's name stored on the PDU.",
       "fields": {
-        "outlet_name": {"name": "Outlet name", "description": "1–23 printable ASCII characters."}
+        "outlet_name": {
+          "name": "Outlet name",
+          "description": "1–23 printable ASCII characters."
+        }
       }
     }
   }
