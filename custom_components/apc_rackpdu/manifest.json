@@ -1,13 +1,27 @@
 {
   "domain": "apc_rackpdu",
   "name": "APC Switched Rack PDU (AP79xx)",
-  "codeowners": ["@badamsz"],
+  "categories": [
+    "plugs_switches",
+    "energy.meters_monitoring"
+  ],
+  "codeowners": [
+    "@badamsz"
+  ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "documentation": "https://github.com/badamsz/ha-apc-rackpdu",
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/badamsz/ha-apc-rackpdu/issues",
-  "loggers": ["custom_components.apc_rackpdu", "asyncssh"],
-  "requirements": ["asyncssh>=2.14.0,<2.24"],
+  "loggers": [
+    "custom_components.apc_rackpdu",
+    "asyncssh"
+  ],
+  "requirements": [
+    "asyncssh>=2.24.0"
+  ],
   "version": "0.1.0"
 }

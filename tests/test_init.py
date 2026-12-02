@@ -101,6 +101,12 @@ async def test_full_setup(hass: HomeAssistant, fake) -> None:
     assert hass.states.get("switch.apc_pdu_1_outlet_1").state == STATE_ON
     state.busy = False
 
+    # Unloading cancels the pending post-reboot refresh.
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert coordinator._cancel_delayed_refresh is not None
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert coordinator._cancel_delayed_refresh is None
+
 
 async def test_entity_ids_ignore_custom_names(hass: HomeAssistant, fake) -> None:
     state, port = fake
