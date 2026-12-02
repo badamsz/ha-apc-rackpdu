@@ -161,7 +161,8 @@ async def test_keep_session_option(hass: HomeAssistant, fake) -> None:
         result["flow_id"], {"scan_interval": 60, "keep_session": True, "timeout": 45}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()  # options change reloads the entry
+    await hass.async_block_till_done()  # changed options reload the entry
+    assert entry.runtime_data.client.keep_session
     logins = state.logins
     coordinator = entry.runtime_data
     assert coordinator.client.holding_session
@@ -200,6 +201,17 @@ async def test_ships_brand_icons(hass: HomeAssistant) -> None:
 
     integration = (await async_get_custom_components(hass))[DOMAIN]
     assert integration.has_branding
+
+
+async def test_rename_does_not_reload(hass: HomeAssistant, fake) -> None:
+    """Only option changes reload; renaming the entry must not cost a new login."""
+    state, port = fake
+    await _setup(hass, port)
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    logins = state.logins
+    hass.config_entries.async_update_entry(entry, title="Rack PDU A")
+    await hass.async_block_till_done()
+    assert state.logins == logins
 
 
 async def test_duplicate(hass: HomeAssistant, fake) -> None:

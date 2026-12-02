@@ -15,9 +15,12 @@ import asyncio
 from collections.abc import AsyncIterator
 import contextlib
 from dataclasses import dataclass, field
+import importlib
 import logging
 import re
+import sys
 import time
+from types import ModuleType
 from typing import Protocol
 
 _LOGGER = logging.getLogger(__name__)
@@ -282,6 +285,18 @@ class _BufferedReader:
             ) from err
 
 
+async def load_asyncssh() -> ModuleType:
+    """Import asyncssh in a worker thread.
+
+    Importing asyncssh does blocking I/O: it searches the library path for the
+    optional liboqs (post-quantum key exchange) and fido2 reads its public
+    suffix list. Home Assistant flags that when it happens on the event loop.
+    """
+    if (module := sys.modules.get("asyncssh")) is not None:
+        return module
+    return await asyncio.get_running_loop().run_in_executor(None, importlib.import_module, "asyncssh")
+
+
 class SshTransport(_BufferedReader):
     """SSH transport. Enables the legacy algorithms old NMC cards need."""
 
@@ -294,14 +309,13 @@ class SshTransport(_BufferedReader):
         self._proc = None
 
     @staticmethod
-    def _algs() -> dict[str, list[str]]:
+    def _algs(asyncssh: ModuleType) -> dict[str, list[str]]:
         """Every algorithm asyncssh supports, modern ones first.
 
         AP79xx cards from ~2009 only offer things like diffie-hellman-group1-sha1,
         ssh-dss/ssh-rsa host keys, 3des-cbc/aes-cbc and hmac-sha1, all of which
         asyncssh disables by default.
         """
-        import asyncssh
 
         def _names(getter_all, getter_default) -> list[str]:
             default = [a.decode() if isinstance(a, bytes) else a for a in getter_default()]
@@ -322,8 +336,7 @@ class SshTransport(_BufferedReader):
         }
 
     async def open(self) -> None:
-        import asyncssh
-
+        asyncssh = await load_asyncssh()
         try:
             self._conn = await asyncio.wait_for(
                 asyncssh.connect(
@@ -337,7 +350,7 @@ class SshTransport(_BufferedReader):
                     preferred_auth=("password", "keyboard-interactive"),
                     login_timeout=self._timeout,
                     keepalive_interval=0,
-                    **self._algs(),
+                    **self._algs(asyncssh),
                 ),
                 self._timeout,
             )
@@ -353,8 +366,7 @@ class SshTransport(_BufferedReader):
             raise PduConnectionError(f"SSH to {self._host}:{self._port} failed: {err}") from err
 
     async def _read_chunk(self) -> str:
-        import asyncssh
-
+        asyncssh = sys.modules["asyncssh"]  # loaded by open()
         assert self._proc is not None
         try:
             return await self._proc.stdout.read(4096)
@@ -609,6 +621,7 @@ class ApcRackPdu:
     async def _drop_held(self, logout: bool = True) -> None:
         if (held := self._held) is not None:
             self._held = None
+            _LOGGER.debug("Closing held session to %s", self.host)
             await self._close(held, logout)
 
     @contextlib.asynccontextmanager
@@ -621,6 +634,7 @@ class ApcRackPdu:
                     try:
                         await self._held.ping(min(self.timeout, HELD_SESSION_PROBE_TIMEOUT))
                         sess = self._held
+                        _LOGGER.debug("Reusing held session to %s", self.host)
                     except PduError as err:
                         _LOGGER.debug("Held session to %s is gone (%s); logging in again", self.host, err)
                         await self._drop_held(logout=False)
@@ -642,6 +656,8 @@ class ApcRackPdu:
                 keep = persist
             finally:
                 if keep:
+                    if self._held is not sess:
+                        _LOGGER.debug("Keeping the session to %s open", self.host)
                     self._held = sess
                 else:
                     if self._held is sess:

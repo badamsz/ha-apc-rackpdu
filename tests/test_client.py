@@ -184,11 +184,14 @@ async def test_busy(pdu) -> None:
         await api.get_info()
 
 
-async def test_keep_session_reuses_login(pdu) -> None:
+async def test_keep_session_reuses_login(pdu, caplog) -> None:
     state, api, _ = pdu
     api.keep_session = True
+    caplog.set_level("DEBUG", logger="custom_components.apc_rackpdu.client")
     await api.poll()
+    assert "Keeping the session to 127.0.0.1 open" in caplog.text
     await api.poll()
+    assert "Reusing held session to 127.0.0.1" in caplog.text
     await api.outlet_command("off", [3])
     assert state.logins == 1
     assert api.holding_session
@@ -233,6 +236,30 @@ async def test_release_and_close(pdu) -> None:
     assert api.holding_session
     await api.close()
     assert not api.holding_session and state.commands[-1] == "exit"
+
+
+async def test_asyncssh_imported_off_the_event_loop(monkeypatch) -> None:
+    """Importing asyncssh does blocking file I/O, so it must not run on the loop."""
+    import importlib
+    import sys
+    import threading
+
+    real_import = importlib.import_module
+    seen: list[str] = []
+
+    def spy(name: str):
+        seen.append(threading.current_thread().name)
+        return real_import(name)
+
+    monkeypatch.delitem(sys.modules, "asyncssh")
+    monkeypatch.setattr(importlib, "import_module", spy)
+    module = await client.load_asyncssh()
+    assert module.__name__ == "asyncssh"
+    assert seen and seen[0] != threading.main_thread().name
+    # Once loaded, no further imports happen.
+    seen.clear()
+    await client.load_asyncssh()
+    assert not seen
 
 
 async def test_unreachable(socket_enabled) -> None:

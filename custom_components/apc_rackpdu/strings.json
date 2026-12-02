@@ -60,7 +60,7 @@
           "keep_session": "Keep the session open"
         },
         "data_description": {
-          "scan_interval": "Each poll is a full login. While HA is logged in (a few seconds), nobody else can use the PDU console.",
+          "scan_interval": "How often to read outlets and load. Without Keep the session open, each poll is a full login (~18 s over SSH on older cards) and nobody else can use the PDU's console while it runs.",
           "keep_session": "Log in once and reuse the session for every poll and command, so switching an outlet takes under a second instead of a full login (~18 s over SSH on older cards). While it's on, nobody else can use the PDU's console. Press Release console session to free it for 10 minutes."
         }
       }
