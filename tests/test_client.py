@@ -184,11 +184,14 @@ async def test_busy(pdu) -> None:
         await api.get_info()
 
 
-async def test_keep_session_reuses_login(pdu) -> None:
+async def test_keep_session_reuses_login(pdu, caplog) -> None:
     state, api, _ = pdu
     api.keep_session = True
+    caplog.set_level("DEBUG", logger="custom_components.apc_rackpdu.client")
     await api.poll()
+    assert "Keeping the session to 127.0.0.1 open" in caplog.text
     await api.poll()
+    assert "Reusing held session to 127.0.0.1" in caplog.text
     await api.outlet_command("off", [3])
     assert state.logins == 1
     assert api.holding_session

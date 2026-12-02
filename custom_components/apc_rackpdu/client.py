@@ -621,6 +621,7 @@ class ApcRackPdu:
     async def _drop_held(self, logout: bool = True) -> None:
         if (held := self._held) is not None:
             self._held = None
+            _LOGGER.debug("Closing held session to %s", self.host)
             await self._close(held, logout)
 
     @contextlib.asynccontextmanager
@@ -633,6 +634,7 @@ class ApcRackPdu:
                     try:
                         await self._held.ping(min(self.timeout, HELD_SESSION_PROBE_TIMEOUT))
                         sess = self._held
+                        _LOGGER.debug("Reusing held session to %s", self.host)
                     except PduError as err:
                         _LOGGER.debug("Held session to %s is gone (%s); logging in again", self.host, err)
                         await self._drop_held(logout=False)
@@ -654,6 +656,8 @@ class ApcRackPdu:
                 keep = persist
             finally:
                 if keep:
+                    if self._held is not sess:
+                        _LOGGER.debug("Keeping the session to %s open", self.host)
                     self._held = sess
                 else:
                     if self._held is sess:
