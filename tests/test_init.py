@@ -1,0 +1,119 @@
+"""Home Assistant level tests against the fake AP7901 over SSH."""
+
+from __future__ import annotations
+
+from homeassistant import config_entries
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+import pytest
+
+from custom_components.apc_rackpdu.const import DOMAIN
+
+from .fake_pdu import FakePduState, start_ssh
+
+
+@pytest.fixture
+async def fake(socket_enabled):
+    state = FakePduState()
+    server, port = await start_ssh(state)
+    yield state, port
+    server.close()
+
+
+async def _setup(hass: HomeAssistant, port: int, password: str = "apc"):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            "name": "apc-pdu-1",
+            "host": "127.0.0.1",
+            "protocol": "ssh",
+            "port": port,
+            "username": "device",
+            "password": password,
+        },
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_flow_bad_password(hass: HomeAssistant, fake) -> None:
+    _, port = fake
+    result = await _setup(hass, port, password="nope")
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "invalid_auth"}
+
+
+async def test_full_setup(hass: HomeAssistant, fake) -> None:
+    state, port = fake
+    result = await _setup(hass, port)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    assert result["title"] == "apc-pdu-1"
+
+    # Entity IDs match the old YAML SNMP config, so dashboards keep working.
+    st = hass.states.get("switch.apc_pdu_1_outlet_1")
+    assert st is not None and st.state == STATE_ON
+    assert hass.states.get("sensor.apc_pdu_1_load").state == "3.4"
+    assert hass.states.get("sensor.apc_pdu_1_load_state").state == "normal"
+    assert hass.states.get("binary_sensor.apc_pdu_1_load_alarm").state == STATE_OFF
+    assert hass.states.get("button.apc_pdu_1_outlet_8_power_cycle") is not None
+    assert hass.states.get("sensor.apc_pdu_1_power") is None  # AP7901 has no 'power'
+
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.apc_pdu_1_outlet_3"}, blocking=True
+    )
+    assert state.on[3] is False
+    assert hass.states.get("switch.apc_pdu_1_outlet_3").state == STATE_OFF
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.apc_pdu_1_outlet_5_power_cycle"}, blocking=True
+    )
+    assert "reboot 5" in state.commands
+    assert hass.states.get("switch.apc_pdu_1_outlet_5").attributes["command_pending"] is True
+
+    await hass.services.async_call(
+        DOMAIN,
+        "rename_outlet",
+        {"entity_id": "switch.apc_pdu_1_outlet_2", "outlet_name": "Starlink"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert state.names[2] == "Starlink"
+    assert hass.states.get("switch.apc_pdu_1_outlet_2").attributes["friendly_name"] == "apc-pdu-1 Starlink"
+    # entity_id stays stable after a rename
+    assert er.async_get(hass).async_get("switch.apc_pdu_1_outlet_2") is not None
+
+    # Load alarm trips at the PDU's own near-overload threshold
+    state.current = 13.0
+    coordinator = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.apc_pdu_1_load_state").state == "near_overload"
+    assert hass.states.get("binary_sensor.apc_pdu_1_load_alarm").state == STATE_ON
+
+    # Console busy for one poll: entities keep last state instead of going unavailable
+    state.busy = True
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("switch.apc_pdu_1_outlet_1").state == STATE_ON
+    state.busy = False
+
+
+async def test_entity_ids_ignore_custom_names(hass: HomeAssistant, fake) -> None:
+    state, port = fake
+    state.names[1] = "Harvester 01"
+    await _setup(hass, port)
+    st = hass.states.get("switch.apc_pdu_1_outlet_1")
+    assert st is not None and st.attributes["friendly_name"] == "apc-pdu-1 Harvester 01"
+    assert hass.states.get("button.apc_pdu_1_outlet_1_power_cycle") is not None
+
+
+async def test_duplicate(hass: HomeAssistant, fake) -> None:
+    _, port = fake
+    await _setup(hass, port)
+    result = await _setup(hass, port)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"

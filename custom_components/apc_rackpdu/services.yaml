@@ -1,0 +1,11 @@
+rename_outlet:
+  target:
+    entity:
+      integration: apc_rackpdu
+      domain: switch
+  fields:
+    outlet_name:
+      required: true
+      example: "Harvester 01"
+      selector:
+        text:

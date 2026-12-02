@@ -1,0 +1,13 @@
+{
+  "domain": "apc_rackpdu",
+  "name": "APC Switched Rack PDU (AP79xx)",
+  "codeowners": ["@badamsz"],
+  "config_flow": true,
+  "documentation": "https://github.com/badamsz/ha-apc-rackpdu",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/badamsz/ha-apc-rackpdu/issues",
+  "loggers": ["custom_components.apc_rackpdu", "asyncssh"],
+  "requirements": ["asyncssh>=2.14.0,<2.24"],
+  "version": "0.1.0"
+}

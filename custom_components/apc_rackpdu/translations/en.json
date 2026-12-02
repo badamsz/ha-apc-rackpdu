@@ -1,0 +1,98 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "APC Switched Rack PDU",
+        "description": "Connects to the PDU's scripting CLI over SSH or Telnet. Use the Device Manager account (default user `device`) so the PDU's admin login stays free.",
+        "data": {
+          "name": "Name",
+          "host": "Host",
+          "protocol": "Connection",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "name": "Device name in Home Assistant. Entity IDs are built from it, e.g. `apc-pdu-1` gives `switch.apc_pdu_1_outlet_1`.",
+          "port": "Leave empty for 22 (SSH) or 23 (Telnet).",
+          "password": "Enter the plain password; the integration adds the ` -c` scripting suffix itself."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-enter PDU credentials",
+        "description": "The PDU at {host} rejected the login.",
+        "data": {"username": "Username", "password": "Password"}
+      },
+      "reconfigure": {
+        "title": "Reconfigure PDU connection",
+        "data": {
+          "host": "Host",
+          "protocol": "Connection",
+          "port": "Port",
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the PDU. Check the host, port and that SSH/Telnet is enabled under Network > Console > Access.",
+      "invalid_auth": "The PDU rejected the username or password.",
+      "busy": "The PDU refused the session. Someone may be logged into its web or console interface. Log them out and try again.",
+      "unknown": "Unexpected error. Check the Home Assistant log."
+    },
+    "abort": {
+      "already_configured": "This PDU is already configured.",
+      "reauth_successful": "Credentials updated.",
+      "reconfigure_successful": "Connection updated.",
+      "wrong_device": "That host belongs to a different config entry."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling",
+        "data": {
+          "scan_interval": "Poll interval",
+          "timeout": "Command timeout"
+        },
+        "data_description": {
+          "scan_interval": "Each poll is a full login. While HA is logged in (a few seconds), nobody else can use the PDU console."
+        }
+      }
+    }
+  },
+  "selector": {
+    "protocol": {
+      "options": {"ssh": "SSH", "telnet": "Telnet"}
+    }
+  },
+  "entity": {
+    "sensor": {
+      "load": {"name": "Load"},
+      "load_state": {
+        "name": "Load state",
+        "state": {
+          "normal": "Normal",
+          "low": "Low load",
+          "near_overload": "Near overload",
+          "overload": "Overload"
+        }
+      },
+      "near_overload_threshold": {"name": "Near-overload threshold"},
+      "overload_threshold": {"name": "Overload threshold"},
+      "low_load_threshold": {"name": "Low-load threshold"}
+    },
+    "binary_sensor": {
+      "load_alarm": {"name": "Load alarm"}
+    }
+  },
+  "services": {
+    "rename_outlet": {
+      "name": "Rename outlet",
+      "description": "Sets the outlet's name stored on the PDU.",
+      "fields": {
+        "outlet_name": {"name": "Outlet name", "description": "1–23 printable ASCII characters."}
+      }
+    }
+  }
+}

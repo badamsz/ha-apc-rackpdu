@@ -1,0 +1,24 @@
+[project]
+name = "ha-apc-rackpdu"
+version = "0.0.0"
+description = "Home Assistant custom integration for APC AP79xx Switched Rack PDUs over SSH/Telnet"
+requires-python = ">=3.13.2"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I", "UP", "ASYNC", "SIM", "RUF"]
+# read_until(..., timeout) is a deliberate per-call deadline on the transports.
+ignore = ["RUF012", "ASYNC109"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components"]
+force-sort-within-sections = true
+combine-as-imports = true

@@ -1,0 +1,4 @@
+# Pins Home Assistant itself; bump together with HA releases.
+pytest-homeassistant-custom-component==0.13.316
+# Matches manifest.json requirements. 2.24+ needs cryptography>=48, which HA does not ship yet.
+asyncssh==2.23.0

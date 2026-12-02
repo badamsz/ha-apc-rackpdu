@@ -1,0 +1,7 @@
+{
+  "name": "APC Switched Rack PDU (AP79xx)",
+  "render_readme": true,
+  "homeassistant": "2025.2.0",
+  "zip_release": true,
+  "filename": "apc_rackpdu.zip"
+}

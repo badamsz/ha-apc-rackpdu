@@ -1,0 +1,83 @@
+# Same layout as before. Entity IDs are unchanged, plus load state/alarm and
+# power-cycle buttons. Once outlet names are pushed to the PDU with
+# apc_rackpdu.rename_outlet, the name: overrides below can go.
+views:
+  - title: Home
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: APC PDUs
+            heading_style: title
+          - type: entities
+            title: APC-PDU-1
+            show_header_toggle: false
+            entities:
+              - entity: switch.apc_pdu_1_outlet_1
+                name: Harvester 01
+                icon: mdi:server
+              - entity: switch.apc_pdu_1_outlet_2
+                name: Harvester 02
+                icon: mdi:server
+              - entity: switch.apc_pdu_1_outlet_3
+                name: Harvester 03
+                icon: mdi:server
+              - entity: switch.apc_pdu_1_outlet_4
+              - entity: switch.apc_pdu_1_outlet_5
+                name: Microtik 10g
+              - entity: switch.apc_pdu_1_outlet_6
+              - entity: switch.apc_pdu_1_outlet_7
+              - entity: switch.apc_pdu_1_outlet_8
+                name: eGPU
+              - type: divider
+              - entity: sensor.apc_pdu_1_load
+              - entity: sensor.apc_pdu_1_load_state
+              - type: buttons
+                entities:
+                  - entity: button.apc_pdu_1_outlet_1_power_cycle
+                    name: Cycle H01
+                    show_icon: true
+                  - entity: button.apc_pdu_1_outlet_2_power_cycle
+                    name: Cycle H02
+                  - entity: button.apc_pdu_1_outlet_3_power_cycle
+                    name: Cycle H03
+          - type: entities
+            title: APC-PDU-2
+            show_header_toggle: false
+            entities:
+              - entity: switch.apc_pdu_2_outlet_1
+                name: MiSTer
+              - entity: switch.apc_pdu_2_outlet_2
+                name: Starlink
+                icon: mdi:satellite-uplink
+              - entity: switch.apc_pdu_2_outlet_3
+              - entity: switch.apc_pdu_2_outlet_4
+              - entity: switch.apc_pdu_2_outlet_5
+              - entity: switch.apc_pdu_2_outlet_6
+              - entity: switch.apc_pdu_2_outlet_7
+              - entity: switch.apc_pdu_2_outlet_8
+                name: Half Rack
+                icon: mdi:server-outline
+              - type: divider
+              - entity: sensor.apc_pdu_2_load
+              - entity: sensor.apc_pdu_2_load_state
+              - type: buttons
+                entities:
+                  - entity: button.apc_pdu_2_outlet_2_power_cycle
+                    name: Cycle Starlink
+          - type: conditional
+            conditions:
+              - condition: or
+                conditions:
+                  - entity: binary_sensor.apc_pdu_1_load_alarm
+                    state: "on"
+                  - entity: binary_sensor.apc_pdu_2_load_alarm
+                    state: "on"
+            card:
+              type: markdown
+              content: "⚠️ **A PDU is at or above its near-overload threshold.**"
+    header:
+      card:
+        type: markdown
+        text_only: true
+        content: '# Network Rack'
