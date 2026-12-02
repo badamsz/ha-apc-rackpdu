@@ -32,5 +32,3 @@ jobs:
         with:
           category: integration
           comment: "false"
-          # Not submitted to home-assistant/brands.
-          ignore: brands
