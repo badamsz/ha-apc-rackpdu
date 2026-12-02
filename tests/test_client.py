@@ -235,6 +235,30 @@ async def test_release_and_close(pdu) -> None:
     assert not api.holding_session and state.commands[-1] == "exit"
 
 
+async def test_asyncssh_imported_off_the_event_loop(monkeypatch) -> None:
+    """Importing asyncssh does blocking file I/O, so it must not run on the loop."""
+    import importlib
+    import sys
+    import threading
+
+    real_import = importlib.import_module
+    seen: list[str] = []
+
+    def spy(name: str):
+        seen.append(threading.current_thread().name)
+        return real_import(name)
+
+    monkeypatch.delitem(sys.modules, "asyncssh")
+    monkeypatch.setattr(importlib, "import_module", spy)
+    module = await client.load_asyncssh()
+    assert module.__name__ == "asyncssh"
+    assert seen and seen[0] != threading.main_thread().name
+    # Once loaded, no further imports happen.
+    seen.clear()
+    await client.load_asyncssh()
+    assert not seen
+
+
 async def test_unreachable(socket_enabled) -> None:
     api = client.ApcRackPdu("127.0.0.1", "device", "apc", protocol="ssh", port=1, timeout=2)
     with pytest.raises(client.PduConnectionError):
