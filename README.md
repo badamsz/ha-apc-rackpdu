@@ -1,5 +1,7 @@
 # APC Switched Rack PDU (AP79xx) for Home Assistant
 
+[![CI](https://github.com/badamsz/ha-apc-rackpdu/actions/workflows/ci.yml/badge.svg)](https://github.com/badamsz/ha-apc-rackpdu/actions/workflows/ci.yml) [![Validate](https://github.com/badamsz/ha-apc-rackpdu/actions/workflows/validate.yml/badge.svg)](https://github.com/badamsz/ha-apc-rackpdu/actions/workflows/validate.yml) [![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+
 A UI-configured integration for APC AP79xx Switched Rack PDUs (AP7900, AP7901, AP7902, AP7911, AP7920…) that talks to the PDU's **scripting CLI over SSH** (or Telnet). It doesn't use SNMP.
 
 One config entry per PDU gives you:
