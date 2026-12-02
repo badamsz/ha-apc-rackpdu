@@ -35,6 +35,19 @@ The 2009-era management card runs a cryptlib SSH server. It only negotiates `dif
 
 The card serves **one** console/web session at a time. While HA is logged in (a few seconds per poll), you can't log into the PDU, and if you are logged in, HA's poll fails. Two misses in a row are tolerated (entities keep their last state) before anything goes unavailable. The default poll interval is 60 s and can be changed in the integration's options (minimum 15 s).
 
+### Keeping the session open
+
+Each login to a 2009-era card spends about 17 s on the SSH key exchange. The card only offers `diffie-hellman-group1-sha1`, so there's nothing faster to negotiate. By default every poll and every outlet switch is a separate login.
+
+Turn on **Keep the session open** in the integration's options to log in once and reuse that session. Polls and outlet switches then take well under a second. Before each use the integration sends `ver` to check the session is still alive. If the card has logged it out (its idle timeout) or the network dropped it, the integration logs in again automatically.
+
+While the session is held, nobody else can use the PDU's console. Two entities appear when the option is on:
+
+- **Release console session** (button): logs out and leaves the console free for 10 minutes. Polling pauses during that time; outlet switches still work, logging in and out each time. Afterwards the next poll takes the session again.
+- **Console session** (diagnostic sensor): `held`, `released` or `not_held`.
+
+Keep the poll interval below the card's idle timeout (*Network → Console → Auto log off* on most cards), or the card will log the session out between polls and every poll pays for a fresh login.
+
 ## PDU setup
 
 1. **Network → Console → Access**: choose *Enable SSH v2 only* (or *Telnet*).

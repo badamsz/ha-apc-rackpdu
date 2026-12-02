@@ -26,6 +26,7 @@ from .const import (
     DOMAIN,
     MAX_TOLERATED_FAILURES,
     REBOOT_REFRESH_DELAY,
+    RELEASE_CONSOLE_SECONDS,
     THRESHOLD_EVERY_N_POLLS,
 )
 
@@ -63,6 +64,15 @@ class ApcPduCoordinator(DataUpdateCoordinator[PduStatus]):
         self.async_set_updated_data(status)
 
     async def _async_update_data(self) -> PduStatus:
+        if self.client.released and self.data is not None:
+            # The console was handed back with "Release console session";
+            # polling would take it again.
+            _LOGGER.debug(
+                "PDU %s console released for another %.0f s; skipping poll",
+                self.client.host,
+                self.client.released_for,
+            )
+            return self.data
         want_thresholds = self._polls % THRESHOLD_EVERY_N_POLLS == 0
         try:
             status = await self.client.poll(include_thresholds=want_thresholds)
@@ -123,6 +133,15 @@ class ApcPduCoordinator(DataUpdateCoordinator[PduStatus]):
         """Cancel the post-reboot check when the entry unloads."""
         self._cancel_pending_refresh()
         await super().async_shutdown()
+
+    async def async_release_console(self) -> None:
+        """Log out of the held session and leave the console free for a while."""
+        await self.client.release(RELEASE_CONSOLE_SECONDS)
+        _LOGGER.info(
+            "Released the console session on PDU %s for %d minutes",
+            self.client.host,
+            RELEASE_CONSOLE_SECONDS // 60,
+        )
 
     async def async_rename_outlet(self, outlet: int, name: str) -> None:
         try:

@@ -17,6 +17,7 @@ import contextlib
 from dataclasses import dataclass, field
 import logging
 import re
+import time
 from typing import Protocol
 
 _LOGGER = logging.getLogger(__name__)
@@ -39,6 +40,9 @@ SECONDS_RE = re.compile(r"^\s*(\d+)\s*:.*?\bis\s+(\d+|never)\b", re.IGNORECASE)
 
 # Errors that mean "this command or argument isn't supported on this model".
 UNSUPPORTED_CODES = {"E100", "E101"}
+
+# How long a held session gets to answer an empty line before it is re-opened.
+HELD_SESSION_PROBE_TIMEOUT = 5.0
 
 
 class PduError(Exception):
@@ -320,11 +324,6 @@ class SshTransport(_BufferedReader):
     async def open(self) -> None:
         import asyncssh
 
-        if _LOGGER.isEnabledFor(logging.DEBUG):
-            # Level 2 logs both sides' algorithm lists, which shows what the PDU
-            # offers and why a key exchange is slow. Only emitted when the
-            # asyncssh logger itself is at DEBUG.
-            asyncssh.set_debug_level(2)
         try:
             self._conn = await asyncio.wait_for(
                 asyncssh.connect(
@@ -354,8 +353,13 @@ class SshTransport(_BufferedReader):
             raise PduConnectionError(f"SSH to {self._host}:{self._port} failed: {err}") from err
 
     async def _read_chunk(self) -> str:
+        import asyncssh
+
         assert self._proc is not None
-        return await self._proc.stdout.read(4096)
+        try:
+            return await self._proc.stdout.read(4096)
+        except (asyncssh.Error, OSError) as err:
+            raise PduConnectionError(f"SSH session to {self._host} lost: {err}") from err
 
     def write(self, text: str) -> None:
         assert self._proc is not None
@@ -445,7 +449,10 @@ class TelnetTransport(_BufferedReader):
     async def _read_chunk(self) -> str:
         assert self._reader is not None
         while True:
-            data = await self._reader.read(4096)
+            try:
+                data = await self._reader.read(4096)
+            except OSError as err:
+                raise PduConnectionError(f"Telnet session to {self._host} lost: {err}") from err
             if not data:
                 return ""
             text = self._strip_iac(data).decode("latin-1")
@@ -477,6 +484,20 @@ class PduSession:
         self._timeout = timeout
         self.banner_outlets: dict[int, Outlet] = {}
 
+    @property
+    def transport(self) -> _Transport:
+        return self._t
+
+    async def ping(self, timeout: float) -> None:
+        """Check a held session is still alive with a harmless command.
+
+        ``ver`` answers in ~0.1 s on a real AP7901; an empty line isn't reliably
+        answered by every CLI, so a real command is used.
+        """
+        self._t.write("ver\r")
+        raw = await self._t.read_until(PROMPT_RE, timeout)
+        split_response(raw, "ver")
+
     async def wait_ready(self) -> None:
         """Wait for the first ``APC>`` prompt; a repeated login prompt means bad credentials."""
         pattern = re.compile(r"(?P<prompt>APC>\s*$)|(?P<login>(User\s*Name|Password)\s*:\s*$)", re.IGNORECASE)
@@ -500,11 +521,17 @@ class PduSession:
 
 
 class ApcRackPdu:
-    """High-level client. Each call opens a short session and logs out.
+    """High-level client.
 
-    The AP79xx management card serves one console session at a time, so
-    sessions are serialized and kept short. A held session would lock you out
-    of the PDU's own console.
+    The AP79xx management card serves one console session at a time, and on
+    2009-era cards an SSH login costs ~17 s of key exchange. Two modes:
+
+    * default: each call logs in, runs its commands and logs out, so the console
+      is free between polls;
+    * ``keep_session``: the first call logs in and the session is held and reused,
+      checked with an empty line before each use and re-opened if the card has
+      dropped it. Nobody else can use the console meanwhile; ``release()`` hands
+      it back for a while.
     """
 
     def __init__(
@@ -515,6 +542,7 @@ class ApcRackPdu:
         protocol: str = PROTOCOL_SSH,
         port: int | None = None,
         timeout: float = 20.0,
+        keep_session: bool = False,
     ) -> None:
         self.host = host
         self.username = username
@@ -526,6 +554,9 @@ class ApcRackPdu:
         self._lock = asyncio.Lock()
         self._power_supported = True
         self._thresholds_supported = True
+        self.keep_session = keep_session
+        self._held: PduSession | None = None
+        self._released_until = 0.0
 
     def same_connection(
         self, host: str, port: int | None, protocol: str, username: str, password: str
@@ -543,18 +574,93 @@ class ApcRackPdu:
         cls = SshTransport if self.protocol == PROTOCOL_SSH else TelnetTransport
         return cls(self.host, self.port, self.username, self.password, self.timeout)
 
+    @property
+    def holding_session(self) -> bool:
+        """True while a logged-in session is being held open."""
+        return self._held is not None
+
+    @property
+    def released(self) -> bool:
+        """True while the console has been handed back (see ``release``)."""
+        return time.monotonic() < self._released_until
+
+    @property
+    def released_for(self) -> float:
+        """Seconds left until a held session may be re-opened."""
+        return max(0.0, self._released_until - time.monotonic())
+
+    async def _open(self) -> PduSession:
+        transport = self._transport()
+        await transport.open()
+        sess = PduSession(transport, self.timeout)
+        try:
+            await sess.wait_ready()
+        except BaseException:
+            await transport.close()
+            raise
+        return sess
+
+    @staticmethod
+    async def _close(sess: PduSession, logout: bool = True) -> None:
+        if logout:
+            await sess.logout()
+        await sess.transport.close()
+
+    async def _drop_held(self, logout: bool = True) -> None:
+        if (held := self._held) is not None:
+            self._held = None
+            await self._close(held, logout)
+
     @contextlib.asynccontextmanager
     async def session(self) -> AsyncIterator[PduSession]:
         async with self._lock:
-            transport = self._transport()
-            await transport.open()
-            sess = PduSession(transport, self.timeout)
+            persist = self.keep_session and not self.released
+            sess: PduSession | None = None
+            if self._held is not None:
+                if persist:
+                    try:
+                        await self._held.ping(min(self.timeout, HELD_SESSION_PROBE_TIMEOUT))
+                        sess = self._held
+                    except PduError as err:
+                        _LOGGER.debug("Held session to %s is gone (%s); logging in again", self.host, err)
+                        await self._drop_held(logout=False)
+                else:
+                    await self._drop_held()
+            if sess is None:
+                sess = await self._open()
+            keep = False
             try:
-                await sess.wait_ready()
                 yield sess
+            except PduCommandError:
+                # The PDU answered Exxx; the session itself is fine.
+                keep = persist
+                raise
+            except BaseException:
+                keep = False
+                raise
+            else:
+                keep = persist
             finally:
-                await sess.logout()
-                await transport.close()
+                if keep:
+                    self._held = sess
+                else:
+                    if self._held is sess:
+                        self._held = None
+                    await self._close(sess)
+
+    async def close(self) -> None:
+        """Log out of a held session, if any."""
+        async with self._lock:
+            await self._drop_held()
+
+    async def release(self, seconds: float) -> None:
+        """Log out of a held session and don't hold one again for ``seconds``.
+
+        Commands still work meanwhile; they log in and out each time.
+        """
+        async with self._lock:
+            self._released_until = time.monotonic() + seconds
+            await self._drop_held()
 
     async def get_info(self) -> PduInfo:
         async with self.session() as sess:

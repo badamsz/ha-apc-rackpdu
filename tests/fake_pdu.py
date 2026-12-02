@@ -26,6 +26,13 @@ class FakePduState:
         self.busy = False
         self.commands: list[str] = []
         self.logins = 0
+        self.closers: list = []
+
+    def kick(self) -> None:
+        """Drop every open session, like the card's idle auto-logoff."""
+        for close in list(self.closers):
+            close()
+        self.closers.clear()
 
     def outlets(self, spec: str) -> list[int]:
         if spec.lower() == "all":
@@ -151,6 +158,7 @@ class _SshServer(asyncssh.SSHServer):
 
 
 async def _cli_session(state: FakePduState, read, write, close) -> None:
+    state.closers.append(close)
     write(state.banner())
     buf = ""
     while True:

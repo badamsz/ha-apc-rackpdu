@@ -21,6 +21,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .client import PduStatus
+from .const import CONF_KEEP_SESSION
 from .coordinator import ApcConfigEntry, ApcPduCoordinator
 from .entity import ApcPduEntity
 
@@ -112,13 +113,25 @@ SENSORS: tuple[ApcSensorDescription, ...] = (
 )
 
 
+def console_session_state(coordinator: ApcPduCoordinator) -> str:
+    client = coordinator.client
+    if client.released:
+        return "released"
+    return "held" if client.holding_session else "not_held"
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ApcConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(ApcSensor(coordinator, desc) for desc in SENSORS if desc.exists_fn(coordinator.data))
+    entities: list[SensorEntity] = [
+        ApcSensor(coordinator, desc) for desc in SENSORS if desc.exists_fn(coordinator.data)
+    ]
+    if entry.options.get(CONF_KEEP_SESSION, False):
+        entities.append(ApcConsoleSessionSensor(coordinator))
+    async_add_entities(entities)
 
 
 class ApcSensor(ApcPduEntity, SensorEntity):
@@ -131,3 +144,19 @@ class ApcSensor(ApcPduEntity, SensorEntity):
     @property
     def native_value(self) -> float | str | None:
         return self.entity_description.value_fn(self.coordinator.data)
+
+
+class ApcConsoleSessionSensor(ApcPduEntity, SensorEntity):
+    """Whether Home Assistant is holding the PDU's single console session."""
+
+    _attr_translation_key = "console_session"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["held", "released", "not_held"]
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: ApcPduCoordinator) -> None:
+        super().__init__(coordinator, "console_session")
+
+    @property
+    def native_value(self) -> str:
+        return console_session_state(self.coordinator)
