@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import timedelta
 import logging
 
@@ -51,6 +52,7 @@ class ApcPduCoordinator(DataUpdateCoordinator[PduStatus]):
         self._polls = 0
         self._failures = 0
         self._thresholds: PduThresholds | None = None
+        self._cancel_delayed_refresh: Callable[[], None] | None = None
 
     async def _async_update_data(self) -> PduStatus:
         want_thresholds = self._polls % THRESHOLD_EVERY_N_POLLS == 0
@@ -95,10 +97,24 @@ class ApcPduCoordinator(DataUpdateCoordinator[PduStatus]):
             self.data.outlets.update(fresh)
             self.async_set_updated_data(self.data)
         if action == "reboot" or any(o.pending for o in fresh.values()):
-            async_call_later(self.hass, REBOOT_REFRESH_DELAY, self._delayed_refresh)
+            self._cancel_pending_refresh()
+            self._cancel_delayed_refresh = async_call_later(
+                self.hass, REBOOT_REFRESH_DELAY, self._delayed_refresh
+            )
 
     async def _delayed_refresh(self, _now) -> None:
+        self._cancel_delayed_refresh = None
         await self.async_request_refresh()
+
+    def _cancel_pending_refresh(self) -> None:
+        if self._cancel_delayed_refresh is not None:
+            self._cancel_delayed_refresh()
+            self._cancel_delayed_refresh = None
+
+    async def async_shutdown(self) -> None:
+        """Cancel the post-reboot check when the entry unloads."""
+        self._cancel_pending_refresh()
+        await super().async_shutdown()
 
     async def async_rename_outlet(self, outlet: int, name: str) -> None:
         try:

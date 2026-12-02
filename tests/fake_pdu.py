@@ -124,7 +124,7 @@ class FakePduState:
                 ]
             else:
                 return "E100: Command does not exist", False
-        except (ValueError, KeyError):
+        except ValueError, KeyError:
             return "E101: Invalid Argument", False
         return "\r\n".join(out), False
 

@@ -1,10 +1,5 @@
-"""Test fixtures."""
+"""Test configuration.
 
-import pytest
-
-pytest_plugins = ["pytest_homeassistant_custom_component"]
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
+pytest-homeassistant registers its plugin automatically and enables custom
+integrations for the `hass` fixture, so nothing is needed here yet.
+"""

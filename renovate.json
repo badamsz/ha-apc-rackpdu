@@ -40,18 +40,18 @@
       "automerge": true
     },
     {
-      "description": "Test harness pins Home Assistant itself; each bump tests against a newer HA. Never automerge.",
+      "description": "pytest-homeassistant is released in lockstep with Home Assistant and pins it, so each bump tests against a newer HA. Never automerge.",
       "matchPackageNames": [
-        "pytest-homeassistant-custom-component"
+        "pytest-homeassistant"
       ],
       "commitMessageTopic": "Home Assistant test harness",
       "automerge": false,
       "prBodyNotes": [
-        "This bumps the Home Assistant version the tests run against. If it goes green, consider raising `homeassistant` in `hacs.json` only when the integration starts using something new."
+        "This bumps the Home Assistant version the tests and the manifest-requirements check run against."
       ]
     },
     {
-      "description": "asyncssh test pin: 2.24+ needs cryptography>=48, which HA pins lower. The PR fails until HA catches up; when it passes, the manifest cap can move too.",
+      "description": "asyncssh test pin follows the version Home Assistant itself pins; review by hand.",
       "matchFileNames": [
         "requirements_test.txt"
       ],
@@ -61,7 +61,7 @@
       "automerge": false
     },
     {
-      "description": "manifest.json requirements are what HA installs for users, constrained by HA's own pins. Renovate would raise the floor past what HA can install, so raise the asyncssh cap by hand once the requirements_test.txt asyncssh PR goes green.",
+      "description": "manifest.json requirements are what HA installs for users. Keep the asyncssh floor at the lowest safe version instead of chasing every release; raise it by hand for security fixes or new APIs.",
       "matchManagers": [
         "homeassistant-manifest"
       ],

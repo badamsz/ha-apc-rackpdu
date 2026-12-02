@@ -29,6 +29,8 @@ Each poll opens a session, runs `status 1-8`, `current` and every 30th poll the 
 
 The 2009-era management card runs a cryptlib SSH server. It only negotiates `diffie-hellman-group1-sha1`, `ssh-rsa`, `aes256-cbc` and `hmac-sha1`, which modern clients refuse by default. The client enables asyncssh's legacy algorithms after the modern ones, so newer cards still get modern crypto. The card's host key isn't pinned, so use the PDU on a trusted management network.
 
+`cryptography` (which Home Assistant ships) has deprecated finite-field Diffie-Hellman, which `diffie-hellman-group1-sha1` relies on. When a future HA release ships a `cryptography` without it, SSH to these old cards will stop working. Switch the entry to Telnet (*Reconfigure*) if that happens.
+
 ### One console session at a time
 
 The card serves **one** console/web session at a time. While HA is logged in (a few seconds per poll), you can't log into the PDU, and if you are logged in, HA's poll fails. Two misses in a row are tolerated (entities keep their last state) before anything goes unavailable. The default poll interval is 60 s and can be changed in the integration's options (minimum 15 s).
@@ -75,6 +77,8 @@ pytest
 
 `tests/fake_pdu.py` is a simulated AP7901 CLI over SSH (restricted to the real card's legacy algorithms) and Telnet.
 
-`requirements_test.txt` pins `pytest-homeassistant-custom-component`, which pins Home Assistant itself, so each bump of it tests against a newer HA. asyncssh is capped `<2.24` in `manifest.json` because 2.24 needs `cryptography>=48`, and Home Assistant 2026.2 ships 46.x. When the Renovate PR bumping asyncssh in `requirements_test.txt` goes green, raise the manifest cap to match.
+`requirements_test.txt` pins `pytest-homeassistant`, which Home Assistant releases in lockstep with itself (`pytest-homeassistant==2026.12.0` installs `homeassistant==2026.12.0`). Each Renovate bump of it therefore tests against a newer HA. CI also checks that `manifest.json` requirements resolve under that HA's `package_constraints.txt`.
+
+Requires Home Assistant 2026.10 or newer, the first release that ships asyncssh 2.24 (and the `cryptography` it needs).
 
 Releases: publish a GitHub release tagged `vX.Y.Z`. The release workflow stamps that version into `manifest.json` and attaches `apc_rackpdu.zip`, which HACS installs.
