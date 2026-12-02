@@ -1,10 +1,17 @@
 {
   "domain": "apc_rackpdu",
   "name": "APC Switched Rack PDU (AP79xx)",
+  "categories": [
+    "plugs_switches",
+    "energy.meters_monitoring"
+  ],
   "codeowners": [
     "@badamsz"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "documentation": "https://github.com/badamsz/ha-apc-rackpdu",
   "integration_type": "device",
   "iot_class": "local_polling",
