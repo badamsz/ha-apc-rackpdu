@@ -1,0 +1,71 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":dependencyDashboard",
+    ":disableRateLimiting"
+  ],
+  "timezone": "America/New_York",
+  "schedule": [
+    "* 0-5 * * 1"
+  ],
+  "labels": [
+    "dependencies"
+  ],
+  "osvVulnerabilityAlerts": true,
+  "vulnerabilityAlerts": {
+    "schedule": [
+      "at any time"
+    ],
+    "labels": [
+      "dependencies",
+      "security"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "GitHub Actions: one weekly PR, automerged once CI passes",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "groupName": "GitHub Actions",
+      "automerge": true
+    },
+    {
+      "description": "Ruff: automerge when lint still passes",
+      "matchPackageNames": [
+        "ruff"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "Test harness pins Home Assistant itself; each bump tests against a newer HA. Never automerge.",
+      "matchPackageNames": [
+        "pytest-homeassistant-custom-component"
+      ],
+      "commitMessageTopic": "Home Assistant test harness",
+      "automerge": false,
+      "prBodyNotes": [
+        "This bumps the Home Assistant version the tests run against. If it goes green, consider raising `homeassistant` in `hacs.json` only when the integration starts using something new."
+      ]
+    },
+    {
+      "description": "asyncssh test pin: 2.24+ needs cryptography>=48, which HA pins lower. The PR fails until HA catches up; when it passes, the manifest cap can move too.",
+      "matchFileNames": [
+        "requirements_test.txt"
+      ],
+      "matchPackageNames": [
+        "asyncssh"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "manifest.json requirements are what HA installs for users, constrained by HA's own pins. Renovate would raise the floor past what HA can install, so raise the asyncssh cap by hand once the requirements_test.txt asyncssh PR goes green.",
+      "matchManagers": [
+        "homeassistant-manifest"
+      ],
+      "enabled": false
+    }
+  ]
+}

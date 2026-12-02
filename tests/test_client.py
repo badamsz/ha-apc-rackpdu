@@ -2,22 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
-import pathlib
-import sys
-
 import pytest
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tests"))
+from custom_components.apc_rackpdu import client
 
-# Import client.py directly so these tests don't need Home Assistant installed.
-_spec = importlib.util.spec_from_file_location("apc_client", ROOT / "custom_components/apc_rackpdu/client.py")
-client = importlib.util.module_from_spec(_spec)
-sys.modules["apc_client"] = client
-_spec.loader.exec_module(client)
-
-from fake_pdu import FakePduState, start_ssh, start_telnet  # noqa: E402
+from .fake_pdu import FakePduState, start_ssh, start_telnet
 
 # ---------------------------------------------------------------- parsers
 
