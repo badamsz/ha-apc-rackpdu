@@ -194,6 +194,14 @@ async def test_keep_session_option(hass: HomeAssistant, fake) -> None:
     assert state.commands[-1] == "exit"
 
 
+async def test_ships_brand_icons(hass: HomeAssistant) -> None:
+    """Home Assistant serves the icon from the integration's brand/ folder."""
+    from homeassistant.loader import async_get_custom_components
+
+    integration = (await async_get_custom_components(hass))[DOMAIN]
+    assert integration.has_branding
+
+
 async def test_duplicate(hass: HomeAssistant, fake) -> None:
     _, port = fake
     await _setup(hass, port)
