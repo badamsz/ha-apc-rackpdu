@@ -62,9 +62,9 @@ Then go to **Settings → Devices & services → Add integration → APC Switche
 
 ## Migrating from the YAML SNMP config
 
-Entity IDs are built as `<device name>_outlet_N` regardless of the outlet's name. If you name the devices **`apc-pdu-1`** and **`apc-pdu-2`**, you get the same IDs your dashboards already use (`switch.apc_pdu_1_outlet_1`, `sensor.apc_pdu_1_load`, …).
+Entity IDs are built as `<device name>_outlet_N` regardless of the outlet's name.
 
-1. Remove the `switch:` and `sensor:` `platform: snmp` blocks from `configuration.yaml` and restart. Otherwise the old entities hold the IDs and the new ones get a `_2` suffix.
+1. Remove the `switch:` and `sensor:` `platform: snmp` blocks from `configuration.yaml` and restart.
 2. Add the integration once per PDU with those names.
 3. Optionally, push your dashboard names onto the PDU with `apc_rackpdu.rename_outlet` (max 23 ASCII chars), then drop the `name:` overrides from the dashboard.
 
